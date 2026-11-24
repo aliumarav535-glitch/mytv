@@ -370,7 +370,7 @@ function filterAndNormalizeChannels(channelList) {
 }
 
 async function getFilteredChannels(forceRefresh = false) {
-  const cacheKey = new Request("https://internal.cache/m3u-channels-tree-v12");
+  const cacheKey = new Request("https://internal.cache/m3u-channels-tree-v13");
   const cache = caches.default;
 
   if (!forceRefresh) {
@@ -884,6 +884,31 @@ function renderPlayerPage(authPassword) {
       animation: spin 0.8s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+    .relay-banner {
+      position: absolute;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(14, 165, 233, 0.94);
+      color: #fff;
+      padding: 8px 20px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+      z-index: 30;
+      backdrop-filter: blur(8px);
+      letter-spacing: 0.5px;
+      pointer-events: none;
+      animation: bannerSlideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes bannerSlideDown {
+      from { opacity: 0; transform: translate(-50%, -15px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
     .bottom-bar {
       padding: 10px 16px;
       background: var(--bg-sidebar);
@@ -974,6 +999,10 @@ function renderPlayerPage(authPassword) {
 
     <section class="player-area">
       <div class="video-container">
+        <div id="relayBanner" class="relay-banner" style="display:none;">
+          <span style="font-size:15px;">⚡</span>
+          <span id="relayBannerText">后台拉流已经开始执行</span>
+        </div>
         <div class="loading-tip" id="loadingTip">
           <div class="spinner" id="loadingSpinner"></div>
           <span id="loadingTipText">正在连接视频流...</span>
@@ -1141,6 +1170,12 @@ function renderPlayerPage(authPassword) {
       backdrop.classList.remove('show');
     }
 
+    function hideLoadingAndBanner() {
+      loadingTip.style.display = 'none';
+      const rb = document.getElementById('relayBanner');
+      if (rb) rb.style.display = 'none';
+    }
+
     function playChannel(channel) {
       currentChannel = channel;
       activeTitle.innerText = \`[\${channel.groupName}] \${channel.name}\`;
@@ -1152,9 +1187,33 @@ function renderPlayerPage(authPassword) {
 
       destroyPlayers();
 
+      const isLondonHLS = channel.url.includes("144.21.56.120") || (channel.name && channel.name.includes("伦敦HLS缓存"));
+      const relayBanner = document.getElementById('relayBanner');
+      const relayBannerText = document.getElementById('relayBannerText');
+
+      if (isLondonHLS) {
+        if (relayBanner) {
+          relayBannerText.innerText = "后台拉流已经开始执行";
+          relayBanner.style.display = 'flex';
+          clearTimeout(window.__bannerTimer);
+          window.__bannerTimer = setTimeout(() => {
+            if (relayBanner) relayBanner.style.display = 'none';
+          }, 8000);
+        }
+        loadingTipText.innerHTML = \`正在连接: \${channel.name}...<br><span style="font-size:12px;color:#38bdf8;margin-top:6px;display:block;">⚡ 后台拉流已经开始执行，正在切片缓冲中...</span>\`;
+        
+        // 立即向伦敦 VPS 发送主动唤醒指令
+        const chMatch = channel.url.match(/\/live\/([^\/]+)\//);
+        if (chMatch && chMatch[1]) {
+          fetch(\`\${window.location.origin}/stream?url=\${encodeURIComponent(\`http://144.21.56.120:8888/wake?channel=\${chMatch[1]}\`)}&pwd=\${authPwd}\`).catch(() => {});
+        }
+      } else {
+        if (relayBanner) relayBanner.style.display = 'none';
+        loadingTipText.innerText = \`正在连接: \${channel.name}...\`;
+      }
+
       loadingTip.style.display = 'flex';
       loadingSpinner.style.display = 'block';
-      loadingTipText.innerText = \`正在连接: \${channel.name}...\`;
       bufferIndicator.innerText = "蓄水缓冲中...";
 
       const proxyUrl = \`\${window.location.origin}/stream?url=\${encodeURIComponent(channel.url)}&pwd=\${authPwd}\`;
@@ -1197,7 +1256,7 @@ function renderPlayerPage(authPassword) {
           if (!hasStartedPlay) {
             hasStartedPlay = true;
             video.play().then(() => {
-              loadingTip.style.display = 'none';
+              hideLoadingAndBanner();
               bufferIndicator.innerText = "播放中 (深度缓冲)";
             }).catch(e => showPlayButton());
           }
@@ -1209,7 +1268,7 @@ function renderPlayerPage(authPassword) {
             if (!hasStartedPlay) {
               hasStartedPlay = true;
               video.play().then(() => {
-                loadingTip.style.display = 'none';
+                hideLoadingAndBanner();
               }).catch(e => showPlayButton());
             }
           }, 4000);
@@ -1235,7 +1294,7 @@ function renderPlayerPage(authPassword) {
       } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
         video.src = url;
         video.play().then(() => {
-          loadingTip.style.display = 'none';
+          hideLoadingAndBanner();
         }).catch(e => showPlayButton());
       } else {
         startMpegTsStream(url);
@@ -1268,7 +1327,7 @@ function renderPlayerPage(authPassword) {
         mpegtsPlayer.load();
 
         video.play().then(() => {
-          loadingTip.style.display = 'none';
+          hideLoadingAndBanner();
           bufferIndicator.innerText = "直连流播放中";
         }).catch(err => showPlayButton());
 
@@ -1296,7 +1355,7 @@ function renderPlayerPage(authPassword) {
       } else {
         video.src = url;
         video.play().then(() => {
-          loadingTip.style.display = 'none';
+          hideLoadingAndBanner();
         }).catch(e => showPlayButton());
       }
     }
@@ -1308,7 +1367,7 @@ function renderPlayerPage(authPassword) {
         video.currentTime = Math.max(0, bufEnd - 1.5);
       }
       video.play().catch(e => {});
-      loadingTip.style.display = 'none';
+      hideLoadingAndBanner();
     }
 
     function startSyncWatcher() {
@@ -1332,7 +1391,7 @@ function renderPlayerPage(authPassword) {
       loadingTipText.innerText = "▶ 轻触此处开始播放";
       loadingTip.onclick = () => {
         video.play();
-        loadingTip.style.display = 'none';
+        hideLoadingAndBanner();
       };
     }
 
@@ -1365,7 +1424,7 @@ function renderPlayerPage(authPassword) {
         const remaining = Math.max(0, end - current).toFixed(1);
         bufferIndicator.innerText = \`已蓄水缓冲: \${remaining} 秒\`;
         if (remaining > 2 && video.videoWidth > 0) {
-          loadingTip.style.display = 'none';
+          hideLoadingAndBanner();
         }
       }
     }, 800);

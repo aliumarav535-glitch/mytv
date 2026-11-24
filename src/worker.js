@@ -370,7 +370,7 @@ function filterAndNormalizeChannels(channelList) {
 }
 
 async function getFilteredChannels(forceRefresh = false) {
-  const cacheKey = new Request("https://internal.cache/m3u-channels-tree-v13");
+  const cacheKey = new Request("https://internal.cache/m3u-channels-tree-v14");
   const cache = caches.default;
 
   if (!forceRefresh) {
@@ -1203,9 +1203,9 @@ function renderPlayerPage(authPassword) {
         loadingTipText.innerHTML = \`正在连接: \${channel.name}...<br><span style="font-size:12px;color:#38bdf8;margin-top:6px;display:block;">⚡ 后台拉流已经开始执行，正在切片缓冲中...</span>\`;
         
         // 立即向伦敦 VPS 发送主动唤醒指令
-        const chMatch = channel.url.match(/\/live\/([^\/]+)\//);
-        if (chMatch && chMatch[1]) {
-          fetch(\`\${window.location.origin}/stream?url=\${encodeURIComponent(\`http://144.21.56.120:8888/wake?channel=\${chMatch[1]}\`)}&pwd=\${authPwd}\`).catch(() => {});
+        const chName = (channel.url.split("/live/")[1] || "").split("/")[0];
+        if (chName) {
+          fetch(window.location.origin + "/stream?url=" + encodeURIComponent("http://144.21.56.120:8888/wake?channel=" + chName) + "&pwd=" + authPwd).catch(function() {});
         }
       } else {
         if (relayBanner) relayBanner.style.display = 'none';

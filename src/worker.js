@@ -319,6 +319,48 @@ function filterAndNormalizeChannels(channelList) {
       return;
     }
 
+    // 映射 125.* 台湾高抖动源到伦敦甲骨文 VPS 缓存切片 HLS 服务（时移抗卡顿）
+    if (item.url.includes("125.227.210.55:1009")) {
+      result.push({
+        ...item,
+        name: "麻豆传媒 (伦敦HLS缓存)",
+        url: "http://144.21.56.120:8888/live/madou/playlist.m3u8"
+      });
+      return;
+    }
+    if (item.url.includes("125.227.210.55:1022")) {
+      result.push({
+        ...item,
+        name: "奧視1台 (伦敦HLS缓存)",
+        url: "http://144.21.56.120:8888/live/oursh1/playlist.m3u8"
+      });
+      return;
+    }
+    if (item.url.includes("125.227.210.55:1023")) {
+      result.push({
+        ...item,
+        name: "奧視2台 (伦敦HLS缓存)",
+        url: "http://144.21.56.120:8888/live/oursh2/playlist.m3u8"
+      });
+      return;
+    }
+    if (item.url.includes("125.227.210.55:3016")) {
+      result.push({
+        ...item,
+        name: "奧視3台 (伦敦HLS缓存)",
+        url: "http://144.21.56.120:8888/live/oursh3/playlist.m3u8"
+      });
+      return;
+    }
+    if (item.url.includes("125.227.210.55:3031")) {
+      result.push({
+        ...item,
+        name: "Sex girl (伦敦HLS缓存)",
+        url: "http://144.21.56.120:8888/live/sexgirl/playlist.m3u8"
+      });
+      return;
+    }
+
     result.push({
       ...item,
       url: normalizeStreamUrl(item.url, true)
@@ -328,7 +370,7 @@ function filterAndNormalizeChannels(channelList) {
 }
 
 async function getFilteredChannels(forceRefresh = false) {
-  const cacheKey = new Request("https://internal.cache/m3u-channels-tree-v11");
+  const cacheKey = new Request("https://internal.cache/m3u-channels-tree-v12");
   const cache = caches.default;
 
   if (!forceRefresh) {

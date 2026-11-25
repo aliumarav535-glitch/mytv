@@ -319,44 +319,20 @@ function filterAndNormalizeChannels(channelList) {
       return;
     }
 
-    // 映射 125.* 台湾高抖动源到伦敦甲骨文 VPS 缓存切片 HLS 服务（时移抗卡顿）
-    if (item.url.includes("125.227.210.55:1009")) {
+    // 标记 125.* 台湾源为【深度时移蓄水】频道，直连亚洲边缘，不走欧洲跨洋 VPS
+    if (item.url.includes("125.227.210.55")) {
+      let baseName = item.name.replace(/\s*\(.*\)/, "").trim();
+      if (item.url.includes(":1009")) baseName = "麻豆传媒";
+      else if (item.url.includes(":1022")) baseName = "奧視1台";
+      else if (item.url.includes(":1023")) baseName = "奧視2台";
+      else if (item.url.includes(":3016")) baseName = "奧視3台";
+      else if (item.url.includes(":3031")) baseName = "Sex girl";
+
       result.push({
         ...item,
-        name: "麻豆传媒 (伦敦HLS缓存)",
-        url: "http://144.21.56.120:8888/live/madou/playlist.m3u8"
-      });
-      return;
-    }
-    if (item.url.includes("125.227.210.55:1022")) {
-      result.push({
-        ...item,
-        name: "奧視1台 (伦敦HLS缓存)",
-        url: "http://144.21.56.120:8888/live/oursh1/playlist.m3u8"
-      });
-      return;
-    }
-    if (item.url.includes("125.227.210.55:1023")) {
-      result.push({
-        ...item,
-        name: "奧視2台 (伦敦HLS缓存)",
-        url: "http://144.21.56.120:8888/live/oursh2/playlist.m3u8"
-      });
-      return;
-    }
-    if (item.url.includes("125.227.210.55:3016")) {
-      result.push({
-        ...item,
-        name: "奧視3台 (伦敦HLS缓存)",
-        url: "http://144.21.56.120:8888/live/oursh3/playlist.m3u8"
-      });
-      return;
-    }
-    if (item.url.includes("125.227.210.55:3031")) {
-      result.push({
-        ...item,
-        name: "Sex girl (伦敦HLS缓存)",
-        url: "http://144.21.56.120:8888/live/sexgirl/playlist.m3u8"
+        name: `${baseName} [深度时移蓄水]`,
+        url: normalizeStreamUrl(item.url, true),
+        isDeepBuffer: true
       });
       return;
     }
@@ -370,7 +346,7 @@ function filterAndNormalizeChannels(channelList) {
 }
 
 async function getFilteredChannels(forceRefresh = false) {
-  const cacheKey = new Request("https://internal.cache/m3u-channels-tree-v14");
+  const cacheKey = new Request("https://internal.cache/m3u-channels-tree-v18");
   const cache = caches.default;
 
   if (!forceRefresh) {
@@ -1178,7 +1154,7 @@ function renderPlayerPage(authPassword) {
 
     function playChannel(channel) {
       currentChannel = channel;
-      activeTitle.innerText = \`[\${channel.groupName}] \${channel.name}\`;
+      activeTitle.innerText = '[' + channel.groupName + '] ' + channel.name;
 
       document.querySelectorAll('.channel-item').forEach(el => {
         el.classList.remove('active');
@@ -1187,44 +1163,38 @@ function renderPlayerPage(authPassword) {
 
       destroyPlayers();
 
-      const isLondonHLS = channel.url.includes("144.21.56.120") || (channel.name && channel.name.includes("伦敦HLS缓存"));
+      const isDeep = Boolean(channel.isDeepBuffer || (channel.name && channel.name.includes("深度时移蓄水")));
       const relayBanner = document.getElementById('relayBanner');
       const relayBannerText = document.getElementById('relayBannerText');
 
-      if (isLondonHLS) {
+      if (isDeep) {
         if (relayBanner) {
-          relayBannerText.innerText = "后台拉流已经开始执行";
+          relayBannerText.innerText = "⚡ 深度时移蓄水模式已激活（平滑抗抖动）";
           relayBanner.style.display = 'flex';
           clearTimeout(window.__bannerTimer);
           window.__bannerTimer = setTimeout(() => {
             if (relayBanner) relayBanner.style.display = 'none';
           }, 8000);
         }
-        loadingTipText.innerHTML = \`正在连接: \${channel.name}...<br><span style="font-size:12px;color:#38bdf8;margin-top:6px;display:block;">⚡ 后台拉流已经开始执行，正在切片缓冲中...</span>\`;
-        
-        // 立即向伦敦 VPS 发送主动唤醒指令
-        const chName = (channel.url.split("/live/")[1] || "").split("/")[0];
-        if (chName) {
-          fetch(window.location.origin + "/stream?url=" + encodeURIComponent("http://144.21.56.120:8888/wake?channel=" + chName) + "&pwd=" + authPwd).catch(function() {});
-        }
+        loadingTipText.innerHTML = "正在连接: " + channel.name + "...<br><span style='font-size:12px;color:#38bdf8;margin-top:6px;display:block;' id='prebufferProg'>⚡ 正在蓄水缓冲安全池 (0.0s / 8.0s)...</span>";
       } else {
         if (relayBanner) relayBanner.style.display = 'none';
-        loadingTipText.innerText = \`正在连接: \${channel.name}...\`;
+        loadingTipText.innerText = '正在连接: ' + channel.name + '...';
       }
 
       loadingTip.style.display = 'flex';
       loadingSpinner.style.display = 'block';
-      bufferIndicator.innerText = "蓄水缓冲中...";
+      bufferIndicator.innerText = isDeep ? "深度蓄水中 (0.0s)..." : "蓄水缓冲中...";
 
-      const proxyUrl = \`\${window.location.origin}/stream?url=\${encodeURIComponent(channel.url)}&pwd=\${authPwd}\`;
+      const proxyUrl = window.location.origin + '/stream?url=' + encodeURIComponent(channel.url) + '&pwd=' + authPwd;
       const isM3U8 = channel.url.includes('.m3u8') || channel.url.includes('manifest');
 
       if (isM3U8) {
         engineTag.innerText = "HLS 引擎";
         startHlsStream(proxyUrl);
       } else {
-        engineTag.innerText = "MPEG-TS 大缓冲";
-        startMpegTsStream(proxyUrl);
+        engineTag.innerText = isDeep ? "MPEG-TS 深度蓄水" : "MPEG-TS 大缓冲";
+        startMpegTsStream(proxyUrl, isDeep);
       }
 
       startSyncWatcher();
@@ -1235,7 +1205,7 @@ function renderPlayerPage(authPassword) {
         hlsPlayer = new Hls({
           enableWorker: true,
           lowLatencyMode: false,
-          liveSyncDurationCount: 5,
+          liveSyncDurationCount: 3,
           liveMaxLatencyDurationCount: 8,
           backBufferLength: 30,
           maxBufferLength: 60,
@@ -1271,7 +1241,7 @@ function renderPlayerPage(authPassword) {
                 hideLoadingAndBanner();
               }).catch(e => showPlayButton());
             }
-          }, 4000);
+          }, 3000);
         });
 
         let hlsRetryCount = 0;
@@ -1279,7 +1249,7 @@ function renderPlayerPage(authPassword) {
           if (data.fatal) {
             hlsRetryCount++;
             if (data.type === Hls.ErrorTypes.NETWORK_ERROR && hlsRetryCount <= 2) {
-              bufferIndicator.innerText = \`网络重连 (\${hlsRetryCount}/2)...\`;
+              bufferIndicator.innerText = '网络重连 (' + hlsRetryCount + '/2)...';
               hlsPlayer.startLoad();
             } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && hlsRetryCount <= 2) {
               bufferIndicator.innerText = "媒体修复中...";
@@ -1287,7 +1257,7 @@ function renderPlayerPage(authPassword) {
             } else {
               bufferIndicator.innerText = "切换引擎...";
               destroyPlayers();
-              startMpegTsStream(url);
+              startMpegTsStream(url, false);
             }
           }
         });
@@ -1297,12 +1267,14 @@ function renderPlayerPage(authPassword) {
           hideLoadingAndBanner();
         }).catch(e => showPlayButton());
       } else {
-        startMpegTsStream(url);
+        startMpegTsStream(url, false);
       }
     }
 
-    function startMpegTsStream(url) {
+    function startMpegTsStream(url, isDeep = false) {
       if (typeof mpegts !== 'undefined' && mpegts.getFeatureList().mseLivePlayback) {
+        const targetPrebuffer = isDeep ? 8.0 : 2.0;
+
         mpegtsPlayer = mpegts.createPlayer({
           type: 'mpegts',
           isLive: true,
@@ -1310,32 +1282,72 @@ function renderPlayerPage(authPassword) {
         }, {
           enableWorker: false,
           lazyLoad: false,
-          lazyLoadMaxDuration: 30,
+          lazyLoadMaxDuration: 180,
           enableStashBuffer: true,
-          stashInitialSize: 3 * 1024 * 1024,
-          liveBufferLatencyChasing: false,
-          liveBufferLatencyMaxLatency: 90,
-          liveBufferLatencyMinRemain: 15,
-          maxBufferLength: 90,
+          stashInitialSize: isDeep ? 8 * 1024 * 1024 : 3 * 1024 * 1024,
+          liveBufferLatencyChasing: false,     // 彻底关闭追赶延迟，杜绝主动丢弃缓存
+          liveBufferLatencyMaxLatency: 240,    // 允许最大蓄水 4 分钟
+          liveBufferLatencyMinRemain: isDeep ? 25 : 10,
+          maxBufferLength: 240,
           autoCleanupSourceBuffer: true,
-          autoCleanupMaxBackwardDuration: 30,
-          autoCleanupMinBackwardDuration: 15,
+          autoCleanupMaxBackwardDuration: 60,
+          autoCleanupMinBackwardDuration: 30,
           fixAudioTimestampGap: true
         });
 
         mpegtsPlayer.attachMediaElement(video);
         mpegtsPlayer.load();
 
-        video.play().then(() => {
-          hideLoadingAndBanner();
-          bufferIndicator.innerText = "直连流播放中";
-        }).catch(err => showPlayButton());
+        // 深度蓄水监控：先蓄满目标秒数再开播，确保平滑抗卡顿
+        let hasStartedPlay = false;
+        let prebufferTimer = setInterval(() => {
+          if (!mpegtsPlayer) {
+            clearInterval(prebufferTimer);
+            return;
+          }
+          if (video.buffered && video.buffered.length > 0) {
+            const bufEnd = video.buffered.end(video.buffered.length - 1);
+            const bufStart = video.buffered.start(0);
+            const bufLen = Math.max(0, bufEnd - bufStart);
+
+            const progEl = document.getElementById('prebufferProg');
+            if (progEl) {
+              progEl.innerText = '⚡ 正在蓄水缓冲安全池 (' + bufLen.toFixed(1) + 's / ' + targetPrebuffer.toFixed(1) + 's)...';
+            }
+            bufferIndicator.innerText = '蓄水中: ' + bufLen.toFixed(1) + 's / ' + targetPrebuffer.toFixed(1) + 's';
+
+            if (bufLen >= targetPrebuffer && !hasStartedPlay) {
+              hasStartedPlay = true;
+              clearInterval(prebufferTimer);
+              prebufferTimer = null;
+              video.play().then(() => {
+                hideLoadingAndBanner();
+                bufferIndicator.innerText = '深度蓄水播放中 (' + bufLen.toFixed(1) + 's安全池)';
+              }).catch(err => showPlayButton());
+            }
+          }
+        }, 200);
+        window.__prebufferTimer = prebufferTimer;
+
+        // 兜底超时：避免源较慢时无限等待，超时即自动开播
+        setTimeout(() => {
+          if (!hasStartedPlay && mpegtsPlayer) {
+            hasStartedPlay = true;
+            if (window.__prebufferTimer) {
+              clearInterval(window.__prebufferTimer);
+              window.__prebufferTimer = null;
+            }
+            video.play().then(() => {
+              hideLoadingAndBanner();
+            }).catch(err => showPlayButton());
+          }
+        }, isDeep ? 9000 : 3500);
 
         let tsRetryCount = 0;
         mpegtsPlayer.on(mpegts.Events.ERROR, (type, details) => {
           tsRetryCount++;
           if (tsRetryCount <= 2) {
-            bufferIndicator.innerText = \`重连中 (\${tsRetryCount}/2)...\`;
+            bufferIndicator.innerText = '重连中 (' + tsRetryCount + '/2)...';
             setTimeout(() => {
               try {
                 if (mpegtsPlayer) {
@@ -1349,7 +1361,7 @@ function renderPlayerPage(authPassword) {
             bufferIndicator.innerText = "播放异常";
             loadingTip.style.display = 'flex';
             loadingSpinner.style.display = 'none';
-            loadingTipText.innerHTML = \`⚠️ 串流连接中断或源站响应异常<br><span style="font-size:12px;color:#94a3b8;margin-top:4px;">可点击右下角 <b>【📋 复制串流】</b> 粘贴到 <b>PotPlayer/VLC</b> 中尝试播放</span>\`;
+            loadingTipText.innerHTML = "⚠️ 串流连接中断或源站响应异常<br><span style='font-size:12px;color:#94a3b8;margin-top:4px;'>可点击右下角 <b>【📋 复制串流】</b> 粘贴到 <b>PotPlayer/VLC</b> 中尝试播放</span>";
           }
         });
       } else {
@@ -1396,6 +1408,10 @@ function renderPlayerPage(authPassword) {
     }
 
     function destroyPlayers() {
+      if (window.__prebufferTimer) {
+        clearInterval(window.__prebufferTimer);
+        window.__prebufferTimer = null;
+      }
       if (syncCheckTimer) {
         clearInterval(syncCheckTimer);
         syncCheckTimer = null;
@@ -1422,7 +1438,10 @@ function renderPlayerPage(authPassword) {
         const current = video.currentTime;
         const end = video.buffered.end(video.buffered.length - 1);
         const remaining = Math.max(0, end - current).toFixed(1);
-        bufferIndicator.innerText = \`已蓄水缓冲: \${remaining} 秒\`;
+        const isDeep = Boolean(currentChannel && (currentChannel.isDeepBuffer || (currentChannel.name && currentChannel.name.includes("深度时移蓄水"))));
+        bufferIndicator.innerText = isDeep
+          ? ('已蓄水缓冲: ' + remaining + ' 秒 (防卡顿保护中)')
+          : ('已蓄水缓冲: ' + remaining + ' 秒');
         if (remaining > 2 && video.videoWidth > 0) {
           hideLoadingAndBanner();
         }

@@ -43,12 +43,24 @@ data class ChannelItem(
         else -> null
     }
 
-    fun isHlsStream(): Boolean =
-        isOxax || url.startsWith("oxax://") || url.contains(".m3u8", ignoreCase = true)
+    fun isHlsStream(): Boolean {
+        val target = directStreamUrl()
+        return isOxax || target.startsWith("oxax://") || target.contains(".m3u8", ignoreCase = true)
+    }
 
-    fun directStreamUrl(): String = when {
-        rawUrl.startsWith("http://") || rawUrl.startsWith("https://") -> rawUrl
-        else -> url
+    fun directStreamUrl(): String {
+        val chosen = when {
+            rawUrl.startsWith("http://") || rawUrl.startsWith("https://") -> rawUrl
+            else -> url
+        }
+        // ns1026264 /live/{id}.m3u8 gets rate-limited with HTTP 403; raw MPEG-TS /{id} stays 200 OK.
+        if (chosen.contains("ns1026264", ignoreCase = true) &&
+            chosen.contains("/live/") &&
+            chosen.endsWith(".m3u8", ignoreCase = true)
+        ) {
+            return chosen.replace("/live/", "/").dropLast(5)
+        }
+        return chosen
     }
 }
 

@@ -2,8 +2,8 @@
 """
 4-hour IPTV fluency & codec prober for GitHub Actions.
 Outputs data/channels_verified.json for the serverless proxy-enabled Android app:
-  1. PRIVADO: 4 channels using native .m3u8 HLS endpoints (max_connections=99999)
-  2. 国际精选: 3 unique HEVC channels (native 1080p HEVC+AAC, played directly by ExoPlayer)
+  1. PRIVADO: 4 channels using native continuous MPEG-TS streams (same upstream as HK relay)
+  2. 国际精选: Probed unique HEVC channels (only kept if playlist + last 2 TS segments pass >=150KB & ffprobe)
   3. 精选TV: Probed oxax.tv channels (native H.264+AAC, resolved dynamically in-app via proxy)
   4. 附加频道: Probed public M3U streams (deduplicated, TTFB <= 3200ms, speed >= 2.5Mbps, H.264+AAC/MP3)
 """
@@ -52,8 +52,8 @@ PRIVADO_CHANNELS = [
         "group": "PRIVADO",
         "logo": "https://raw.githubusercontent.com/atsushi444/iptv/main/logo/sonsee1.png",
         "tvgId": "456834",
-        "url": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/88.m3u8",
-        "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/88.m3u8",
+        "url": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/88",
+        "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/88",
         "res": "1280x720",
         "codec": "h264/aac",
     },
@@ -62,8 +62,8 @@ PRIVADO_CHANNELS = [
         "group": "PRIVADO",
         "logo": "https://raw.githubusercontent.com/atsushi444/iptv/main/logo/SonSee2.png",
         "tvgId": "456835",
-        "url": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/89.m3u8",
-        "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/89.m3u8",
+        "url": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/89",
+        "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/89",
         "res": "1280x720",
         "codec": "h264/aac",
     },
@@ -72,8 +72,8 @@ PRIVADO_CHANNELS = [
         "group": "PRIVADO",
         "logo": "https://raw.githubusercontent.com/atsushi444/iptv/main/logo/sonsee3.png",
         "tvgId": "456836",
-        "url": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/90.m3u8",
-        "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/90.m3u8",
+        "url": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/90",
+        "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/90",
         "res": "1280x720",
         "codec": "h264/aac",
     },
@@ -82,8 +82,8 @@ PRIVADO_CHANNELS = [
         "group": "PRIVADO",
         "logo": "https://raw.githubusercontent.com/atsushi444/iptv/main/logo/Banana.png",
         "tvgId": "456842",
-        "url": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/117.m3u8",
-        "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/117.m3u8",
+        "url": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/117",
+        "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/117",
         "res": "1280x720",
         "codec": "h264/aac",
     },
@@ -158,7 +158,7 @@ def parse_m3u(m3u_text: str):
     return channels
 
 
-def ffprobe_codec(data: bytes):
+def ffprobe_codec(data: bytes, allowed_video=("h264",)):
     if len(data) < 4096:
         return None
     try:
@@ -188,7 +188,7 @@ def ffprobe_codec(data: bytes):
             return None
         vcodec = (v.get("codec_name") or "").lower()
         acodec = (a.get("codec_name") or "").lower() if a else ""
-        if vcodec != "h264":
+        if vcodec not in allowed_video:
             return None
         if acodec and acodec not in ("aac", "mp3"):
             return None
@@ -564,6 +564,62 @@ async def probe_extra_all(session: ClientSession, existing_extra: list):
     return ordered, len(dedup)
 
 
+async def probe_hevc_channel(session: ClientSession, ch: dict):
+    headers = {"User-Agent": OXAX_UA, "Accept": "*/*"}
+    try:
+        async with session.get(
+            ch["url"],
+            headers=headers,
+            allow_redirects=True,
+            timeout=ClientTimeout(total=10, connect=4, sock_read=5),
+        ) as mr:
+            if mr.status != 200:
+                return None
+            final_url = str(mr.url)
+            m3u_text = (await mr.read()).decode("utf-8", errors="ignore")
+        segs = [
+            ln.strip()
+            for ln in m3u_text.splitlines()
+            if ln.strip() and not ln.strip().startswith("#")
+        ]
+        if len(segs) < 2:
+            return None
+        total_bytes = 0
+        t0 = time.monotonic()
+        for sline in segs[-2:]:
+            seg_url = urllib.parse.urljoin(final_url, sline)
+            async with session.get(
+                seg_url,
+                headers=headers,
+                allow_redirects=True,
+                timeout=ClientTimeout(total=12, connect=4, sock_read=6),
+            ) as sr:
+                if sr.status != 200:
+                    return None
+                sdata = await sr.read()
+            # Guard against 1.3KB corrupt/truncated TS chunks that crash hardware MediaCodec
+            if len(sdata) < 150 * 1024:
+                return None
+            info = await asyncio.to_thread(ffprobe_codec, sdata, ("hevc", "h264"))
+            if not info:
+                return None
+            total_bytes += len(sdata)
+        dt = max(0.05, time.monotonic() - t0)
+        speed_mbps = (total_bytes * 8.0) / 1e6 / dt
+        if speed_mbps < 2.0:
+            return None
+        return {**ch, "speedMbps": round(speed_mbps, 2)}
+    except Exception:
+        return None
+
+
+async def probe_hevc_all(session: ClientSession):
+    res = await asyncio.gather(*(probe_hevc_channel(session, ch) for ch in HEVC_CHANNELS))
+    passed = [x for x in res if x]
+    print(f"HEVC probe complete: passed={len(passed)}/{len(HEVC_CHANNELS)}")
+    return passed
+
+
 async def main():
     existing_oxax, existing_extra = [], []
     if os.path.exists(OUTPUT_JSON_PATH):
@@ -581,12 +637,13 @@ async def main():
         limit=30, limit_per_host=4, ttl_dns_cache=300, enable_cleanup_closed=True, ssl=False
     )
     async with ClientSession(connector=connector) as session:
+        hevc_chs = await probe_hevc_all(session)
         oxax_chs, oxax_scanned = await probe_oxax_all(session, existing_oxax)
         extra_chs, extra_scanned = await probe_extra_all(session, existing_extra)
 
     now_ts = int(time.time())
     now_str = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(now_ts))
-    channels = PRIVADO_CHANNELS + HEVC_CHANNELS + oxax_chs + extra_chs
+    channels = PRIVADO_CHANNELS + hevc_chs + oxax_chs + extra_chs
     payload = {
         "channels": channels,
         "count": len(channels),

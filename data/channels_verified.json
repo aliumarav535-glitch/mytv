@@ -5,8 +5,8 @@
       "group": "PRIVADO",
       "logo": "https://raw.githubusercontent.com/atsushi444/iptv/main/logo/sonsee1.png",
       "tvgId": "456834",
-      "url": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/88.m3u8",
-      "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/88.m3u8",
+      "url": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/88",
+      "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/88",
       "res": "1280x720",
       "codec": "h264/aac"
     },
@@ -15,8 +15,8 @@
       "group": "PRIVADO",
       "logo": "https://raw.githubusercontent.com/atsushi444/iptv/main/logo/SonSee2.png",
       "tvgId": "456835",
-      "url": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/89.m3u8",
-      "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/89.m3u8",
+      "url": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/89",
+      "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/89",
       "res": "1280x720",
       "codec": "h264/aac"
     },
@@ -25,8 +25,8 @@
       "group": "PRIVADO",
       "logo": "https://raw.githubusercontent.com/atsushi444/iptv/main/logo/sonsee3.png",
       "tvgId": "456836",
-      "url": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/90.m3u8",
-      "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/90.m3u8",
+      "url": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/90",
+      "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/90",
       "res": "1280x720",
       "codec": "h264/aac"
     },
@@ -35,8 +35,8 @@
       "group": "PRIVADO",
       "logo": "https://raw.githubusercontent.com/atsushi444/iptv/main/logo/Banana.png",
       "tvgId": "456842",
-      "url": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/117.m3u8",
-      "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/117.m3u8",
+      "url": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/117",
+      "rawUrl": "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/117",
       "res": "1280x720",
       "codec": "h264/aac"
     },

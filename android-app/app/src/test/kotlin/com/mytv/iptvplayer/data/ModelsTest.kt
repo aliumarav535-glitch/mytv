@@ -16,8 +16,19 @@ class ModelsTest {
             group = "PRIVADO",
             url = "http://ns1026264.ip-15-204-105.us:25461/live/G2s9zK2n9m/xDtwVfWM8T/88.m3u8",
         )
-        assertTrue(privado.isHlsStream())
-        assertEquals(privado.url, privado.directStreamUrl())
+        assertFalse(privado.isHlsStream())
+        assertEquals(
+            "http://ns1026264.ip-15-204-105.us:25461/G2s9zK2n9m/xDtwVfWM8T/88",
+            privado.directStreamUrl(),
+        )
+
+        val publicHls = ChannelItem(
+            name = "HLS Test",
+            group = "附加频道",
+            url = "http://cdn.adultiptv.net/teen.m3u8",
+        )
+        assertTrue(publicHls.isHlsStream())
+        assertEquals(publicHls.url, publicHls.directStreamUrl())
 
         val oxax = ChannelItem(
             name = "Oxax Test",
@@ -61,8 +72,9 @@ class ModelsTest {
         assertEquals("hop.example.com", n2.server)
         assertEquals("20000:40000", n2.serverPorts)
         val out2 = n2.toSingBoxOutbound("out_1")
-        assertFalse(out2.containsKey("server_port"))
-        assertEquals("20000:40000", out2["server_ports"]?.jsonArray?.get(0)?.jsonPrimitive?.content)
-        assertEquals("30s", out2["hop_interval"]?.jsonPrimitive?.content)
+        assertEquals("28443", out2["server_port"]?.jsonPrimitive?.content)
+        assertEquals("30", out2["up_mbps"]?.jsonPrimitive?.content)
+        assertEquals("150", out2["down_mbps"]?.jsonPrimitive?.content)
+        assertFalse(out2.containsKey("server_ports"))
     }
 }

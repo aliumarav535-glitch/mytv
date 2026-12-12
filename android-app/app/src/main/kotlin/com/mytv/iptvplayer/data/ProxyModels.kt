@@ -47,12 +47,13 @@ data class ProxyNode(
                 put("type", "hysteria2")
                 put("tag", tag)
                 put("server", server)
-                if (serverPorts.isNotBlank()) {
-                    put("server_ports", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(serverPorts)) })
-                    put("hop_interval", hopInterval.ifBlank { "30s" })
-                } else {
-                    put("server_port", port)
-                }
+                // Always use primary server_port: UDP port hopping across wide ranges causes
+                // H3 stream resets / ISP NAT drops on mobile networks in sing-box.
+                put("server_port", port)
+                // Provide target bandwidth so Hysteria2 Brutal congestion control activates
+                // instead of falling back to throttled BBR.
+                put("up_mbps", 30)
+                put("down_mbps", 150)
                 put("password", password)
                 put("tls", buildJsonObject {
                     put("enabled", true)

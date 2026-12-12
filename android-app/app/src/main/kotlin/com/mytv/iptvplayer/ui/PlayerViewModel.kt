@@ -18,12 +18,18 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import com.mytv.iptvplayer.data.ChannelItem
 import com.mytv.iptvplayer.data.IptvRepository
 import com.mytv.iptvplayer.data.NetworkClient
@@ -129,16 +135,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     @Volatile
     private var activeHttpClient: OkHttpClient = directClient
 
-    // Dynamic Call.Factory ensures ExoPlayer immediately routes through whichever proxy port is selected
+    // Dynamic Call.Factory routes ExoPlayer immediately through whichever proxy port is selected
+    // and applies upstream-specific headers required for continuous TS / Oxax playback.
     private val dynamicCallFactory = Call.Factory { req ->
-        val finalReq = if (req.url.host.contains("oxax.tv", ignoreCase = true)) {
-            req.newBuilder()
-                .header("User-Agent", OxaxResolver.OXAX_UA)
-                .header("Referer", "https://oxax.tv/")
-                .header("Origin", "https://oxax.tv")
-                .build()
-        } else {
-            req
+        val host = req.url.host
+        val currentCh = _uiState.value.currentChannel
+        val isOxaxReq = host.contains("oxax.tv", ignoreCase = true) || currentCh?.isOxax == true
+        val finalReq = when {
+            host.contains("ns1026264", ignoreCase = true) -> {
+                req.newBuilder()
+                    .header("User-Agent", "VLC/3.0.18 LibVLC/3.0.18")
+                    .build()
+            }
+            isOxaxReq -> {
+                req.newBuilder()
+                    .header("User-Agent", OxaxResolver.OXAX_UA)
+                    .header("Referer", "https://oxax.tv/")
+                    .header("Origin", "https://oxax.tv")
+                    .build()
+            }
+            else -> req
         }
         activeHttpClient.newCall(finalReq)
     }
@@ -154,12 +170,34 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     )
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
+    private val streamErrorPolicy = object : DefaultLoadErrorHandlingPolicy(6) {
+        override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            val ex = loadErrorInfo.exception
+            if (ex is HttpDataSource.InvalidResponseCodeException && ex.responseCode in setOf(401, 403, 404, 410)) {
+                return C.TIME_UNSET
+            }
+            return (loadErrorInfo.errorCount * 500L).coerceAtMost(2_000L)
+        }
+    }
+
+    private val hlsMediaSourceFactory: HlsMediaSource.Factory by lazy {
+        val dataSourceFactory = OkHttpDataSource.Factory(dynamicCallFactory)
+            .setUserAgent(OxaxResolver.OXAX_UA)
+        val tsFlags = DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+            DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+        HlsMediaSource.Factory(dataSourceFactory)
+            .setExtractorFactory(DefaultHlsExtractorFactory(tsFlags, true))
+            .setAllowChunklessPreparation(true)
+            .setLoadErrorHandlingPolicy(streamErrorPolicy)
+    }
+
     val player: ExoPlayer = buildExoPlayer(application)
 
     private var playJob: Job? = null
     private var retryJob: Job? = null
     private var retryCount = 0
     private var manualPaused = false
+    private var lastPlaybackFailure = "网络波动或源响应超时"
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -215,7 +253,32 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            scheduleReconnect("网络波动或源响应超时")
+            val detail = describePlaybackError(error)
+            lastPlaybackFailure = detail
+            scheduleReconnect(detail)
+        }
+    }
+
+    private fun describePlaybackError(error: PlaybackException): String {
+        val cause = error.cause
+        return when {
+            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> {
+                "解码异常（流分片损坏或硬解不兼容）"
+            }
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+                error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED -> {
+                "流封装解析异常（上游切片异常）"
+            }
+            cause is HttpDataSource.InvalidResponseCodeException -> {
+                "上游返回 HTTP ${cause.responseCode}"
+            }
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> {
+                "代理链路超时或源响应中断"
+            }
+            else -> "网络波动或源响应超时 (${error.errorCodeName})"
         }
     }
 
@@ -230,12 +293,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun buildExoPlayer(context: Context): ExoPlayer {
         val dataSourceFactory = OkHttpDataSource.Factory(dynamicCallFactory)
             .setUserAgent(OxaxResolver.OXAX_UA)
+        val tsFlags = DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+            DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
         val extractorsFactory = DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
+            .setTsExtractorFlags(tsFlags)
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
+            .setLoadErrorHandlingPolicy(streamErrorPolicy)
 
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(12_000, 60_000, 3_200, 5_000)
+            .setBufferDurationsMs(15_000, 60_000, 4_500, 6_000)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
@@ -636,7 +703,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 .setMimeType(mime)
                 .build()
             player.stop()
-            player.setMediaItem(mediaItem)
+            if (channel.isHlsStream()) {
+                player.setMediaSource(hlsMediaSourceFactory.createMediaSource(mediaItem))
+            } else {
+                player.setMediaItem(mediaItem)
+            }
             player.prepare()
             player.playWhenReady = true
         }
@@ -667,9 +738,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update {
                 it.copy(
                     statusState = StatusState.ERROR,
-                    statusText = "播放失败或源离线",
+                    statusText = lastPlaybackFailure,
                     showOverlay = true,
-                    overlayText = "⚠️ 当前源连接中断，请点击「重连」或切换代理节点",
+                    overlayText = "⚠️ $lastPlaybackFailure，请点击「重连」或切换代理节点",
                     overlaySpinning = false,
                 )
             }
@@ -681,7 +752,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 statusState = StatusState.LOADING,
                 statusText = "$reason · 重连 ($retryCount/5)",
                 showOverlay = true,
-                overlayText = "🔄 正在自动重连 ($retryCount/5)...",
+                overlayText = "🔄 $reason · 正在自动重连 ($retryCount/5)...",
                 overlaySpinning = true,
             )
         }
@@ -689,7 +760,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         retryJob = viewModelScope.launch {
             delay(1200L)
             if (_uiState.value.currentChannel == ch && !manualPaused) {
-                startPlaybackAsync(ch, closeDrawerAfter = false, forceResolveOxax = retryCount >= 2)
+                startPlaybackAsync(ch, closeDrawerAfter = false, forceResolveOxax = retryCount >= 1)
             }
         }
     }

@@ -3,6 +3,7 @@ package com.mytv.iptvplayer.data
 import android.content.Context
 import android.os.Build
 import com.mytv.iptvplayer.R
+import okhttp3.ConnectionPool
 import okhttp3.ConnectionSpec
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -55,8 +56,9 @@ object NetworkClient {
     fun createOkHttpClient(context: Context, localProxyPort: Int? = null): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .cookieJar(memoryCookieJar)
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
+            .connectionPool(ConnectionPool(16, 2, TimeUnit.MINUTES))
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .followRedirects(true)

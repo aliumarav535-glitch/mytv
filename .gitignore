@@ -165,3 +165,16 @@ dist
 .env*
 !.env.example
 .wrangler/
+
+# Binary artifacts & local samples
+*.apk
+*.zip
+*.tar.gz
+sample.ts
+HANDOFF.md
+iptv-vps-package/
+edgeone-iptv/
+edgeone-test/
+src/worker*.backup.js
+android-app/app/src/main/jniLibs/**/*.so
+android-app/local.properties

@@ -1,0 +1,5 @@
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class com.mytv.iptvplayer.data.** { *; }
+-keepclassmembers class com.mytv.iptvplayer.data.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**

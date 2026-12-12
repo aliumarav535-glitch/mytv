@@ -28,13 +28,27 @@ jobs:
           go-version: "1.26"
           cache: false
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android SDK platforms and NDK r27c
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platforms;android-35" "platforms;android-36" "build-tools;35.0.1" "ndk;27.2.12479018"
+          if [ -z "${ANDROID_HOME:-}" ] && [ -d /usr/local/lib/android/sdk ]; then
+            export ANDROID_HOME=/usr/local/lib/android/sdk
+          fi
+          SDKMGR=$(command -v sdkmanager || find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+          if [ -z "$SDKMGR" ]; then
+            echo "Installing Android cmdline-tools..."
+            export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
+            mkdir -p "$ANDROID_HOME/cmdline-tools"
+            curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-unpack
+            mv /tmp/cmdline-unpack/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
+            rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-unpack
+            SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          yes | "$SDKMGR" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
+          "$SDKMGR" --sdk_root="$ANDROID_HOME" "platforms;android-35" "platforms;android-36" "build-tools;35.0.1" "ndk;27.2.12479018"
 
       - name: Build sing-box API 21 native binaries (arm64-v8a & armeabi-v7a)
         env:

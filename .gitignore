@@ -178,3 +178,5 @@ edgeone-test/
 src/worker*.backup.js
 android-app/app/src/main/jniLibs/**/*.so
 android-app/local.properties
+__pycache__/
+*.pyc

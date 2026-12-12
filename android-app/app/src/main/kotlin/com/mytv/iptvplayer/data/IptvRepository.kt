@@ -133,7 +133,7 @@ class IptvRepository(private val context: Context) {
     companion object {
         val APP_ACCESS_PASSWORD: String
             get() = com.mytv.iptvplayer.BuildConfig.APP_PASSWORD.ifBlank { "0516" }
-        const val DEFAULT_FEED_URL = "https://raw.githubusercontent.com/aliumarav535-glitch/MyTV/main/data/channels_verified.json"
+        const val DEFAULT_FEED_URL = "https://raw.githubusercontent.com/aliumarav535-glitch/mytv/main/data/channels_verified.json"
         private const val KEY_FEED_URL = "feed_url"
         private const val KEY_REMEMBER = "remember_unlock"
         private const val KEY_UNLOCKED = "unlocked"
